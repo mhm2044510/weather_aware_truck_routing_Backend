@@ -1,0 +1,172 @@
+WEATHER-AWARE TRUCK ROUTING - PROJECT STRUCTURE
+===============================================
+
+STATUS: foundation only. Service classes are empty, and no endpoint, external
+request or business rule is implemented.
+
+
+1. DIRECTORIES
+--------------
+weather_aware_truck_routing/
+|
+|-- config/                      Django project configuration
+|   |-- settings.py              Reads .env; database, apps, provider settings
+|   |-- urls.py                  Sends /api/ to the API application
+|   |-- asgi.py, wsgi.py         Server entry points
+|
+|-- engine/                      All core system logic
+|   |-- models/
+|   |   |-- generated.py         inspectdb output, never edited by hand
+|   |   |-- __init__.py          Exports every model
+|   |
+|   |-- services/
+|       |-- external/            One folder per provider
+|       |   |-- geonames/        client.py, service.py: city search
+|       |   |-- osrm/            client.py, service.py: routes
+|       |   |-- open_meteo/      client.py, service.py: forecasts
+|       |-- route/               service.py: route retrieval
+|       |-- checkpoint/          checkpoint_generator.py, eta_calculator.py
+|       |-- risk/                weather_classifier.py, load_evaluator.py,
+|       |                        checkpoint_analyzer.py
+|       |-- recommendation/      route_recommender.py
+|       |-- orchestration/       trip_planner.py
+|
+|-- api/                         Future frontend-facing API (React)
+|   |-- views.py                 HTTP requests and responses
+|   |-- serializers.py           Request validation, response format
+|   |-- urls.py                  Routes, empty for now
+|
+|-- .env                         Your local values, ignored by Git
+|-- .env.example                 Variable names with placeholders
+|-- requirements.txt             Pinned dependencies
+|-- SETUP.txt                    How to run the project on Windows
+|-- DATABASE_SCAFFOLDING.txt     How the models are generated and updated
+|-- manage.py                    Django command line
+
+The docstring at the top of each service file lists what that service is
+responsible for and what it must not do.
+
+
+2. DEPENDENCY DIRECTION
+-----------------------
+    React  -->  api  -->  engine  -->  PostgreSQL, GeoNames, OSRM, Open-Meteo
+
+The API imports the Engine. The Engine never imports the API, and contains no
+HTTP endpoints and no Django REST Framework code. This check prints nothing
+when the rule holds:
+
+    Get-ChildItem engine -Recurse -Filter *.py | Select-String -Pattern "^\s*(from|import)\s+(api|rest_framework)\b"
+
+Inside the Engine:
+
+    orchestration  -->  route, checkpoint, risk, recommendation, external
+    route          -->  external/osrm
+    service        -->  client, within each provider
+
+
+3. THE FIVE KINDS OF COMPONENT
+------------------------------
+External Client
+    Talks HTTP to one provider: sends the request, handles timeouts, HTTP
+    errors and invalid responses, returns the raw answer.
+    Example: OSRMClient
+
+External Service
+    Turns that provider's raw answer into the project's own data structure, so
+    the rest of the Engine never sees provider formats.
+    Example: OSRMService
+
+Domain/Business Service
+    Performs one project-specific operation on internal data. Does not know
+    about HTTP or providers.
+    Example: ETACalculator, WeatherClassifier, RouteRecommender
+
+Orchestration Service
+    Calls the other services in the right order and passes data between them.
+    Contains no calculations or rules of its own.
+    Example: TripPlanner
+
+Django Model
+    Represents one database table. Reads and writes rows.
+    Example: Trip, Weatherriskrule
+
+
+4. CONFIGURATION
+----------------
+settings.py exposes the provider values, and each client reads its own:
+
+    GEONAMES_BASE_URL, GEONAMES_USERNAME, OSRM_BASE_URL, OPEN_METEO_BASE_URL
+
+Two variables were added to the specified list because Django needs them:
+DJANGO_SECRET_KEY and DJANGO_DEBUG.
+
+Django admin, auth and sessions are not installed, because they need tables
+that do not exist in the database. For the same reason, Django REST Framework
+returns JSON only, without login or its browsable pages.
+
+
+5. OPEN QUESTIONS FOR THE PROJECT OWNER
+---------------------------------------
+Nothing below was decided or worked around. The service docstrings refer to
+these numbers.
+
+Q1. There is no unit for miles.
+    unitofmeasurement holds only MPH, INCH, IN/HR and LB, but
+    trip.samplingunitid and route.distanceunitid are required. No trip or
+    route can be saved with a correct unit until a miles record exists.
+    Will you add one? Does checkpoint_distance_miles go in
+    trip.samplinginterval?
+
+Q2. ETA rules are incomplete.
+    What are the units of trip.breakinterval (hours or miles?) and
+    trip.breakduration (minutes?)? How long is the stop once
+    maxdailydrivinghours is reached? Is travel time based on
+    trip.drivingspeed or on OSRM's duration?
+
+Q3. Checkpoint placement.
+    Are the origin and the destination checkpoints? What happens to a final
+    stretch shorter than checkpoint_distance_miles?
+
+Q4. OSRM uses a car profile.
+    The public server does not route for trucks, so routes ignore truck height,
+    weight and road restrictions. Is that acceptable, or will you host OSRM
+    with a truck profile? Also, route.routenumber allows at most 3 routes, and
+    OSRM may return fewer.
+
+Q5. Weather values and columns do not match.
+    Wind gusts, temperature, visibility and precipitation probability are
+    requested, but weatherforecast has no columns for them, and no risk rule
+    uses them. Are they for display only? Does wind risk use wind speed only?
+    Open-Meteo also reports convective rain separately as "showers", which is
+    not in the required list, so "rain" alone can miss it. Include it?
+
+Q6. Forecast time.
+    Which hourly forecast applies to an ETA between two hours? What happens
+    when a checkpoint's ETA is beyond the available forecast?
+
+Q7. Rain and snow units and rounding.
+    Forecast amounts are inches over an hour, the rules use IN/HR. Which unit
+    should be stored? The columns keep 2 decimals while the rules have 4, so
+    0.246 is stored as 0.25 and moves from MODERATE to HIGH. Classify before
+    or after rounding?
+
+Q8. Missing values.
+    What is the risk level when the provider returns no value for wind, rain
+    or snow?
+
+Q9. Load rules and the final checkpoint risk.
+    loadriskrule has no match below 35 mph, for loads up to 40,000 lb at 35 to
+    45 mph, or for loads up to 30,000 lb at 45 to 55 mph. Does "no match" mean
+    no load risk? Is the final risk the highest of wind, rain, snow and load?
+    checkpointrisk has no column for the load result. Store it only as part of
+    finalrisklevelid?
+
+Q10. Recommendation.
+    The rules are still to be supplied. risklevel.score is NULL for NO_TRAVEL:
+    does one such checkpoint exclude a route, and what if every route has one?
+    Are the percentages in routerisksummary based on checkpoints, distance or
+    time? No column records which route was recommended.
+
+Q11. Saving results.
+    Which results should be stored, and when? trip has text fields for origin
+    and destination, but no columns for coordinates or state.

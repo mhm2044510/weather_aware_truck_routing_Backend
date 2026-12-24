@@ -1,0 +1,19 @@
+# Secrets
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Virtual environment
+.venv/
+venv/
+
+# Temporary inspectdb output (see DATABASE_SCAFFOLDING.txt)
+generated_new.py
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

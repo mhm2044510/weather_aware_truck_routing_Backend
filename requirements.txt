@@ -1,0 +1,22 @@
+# Direct dependencies. Requires Python 3.10 to 3.14.
+
+# Web framework (5.2 is the long-term support release)
+Django==5.2.20
+
+# Future frontend-facing API
+djangorestframework==3.18.3
+
+# Lets the React frontend call the API from another address
+django-cors-headers==4.9.0
+
+# Swagger page for testing the API
+drf-spectacular==0.30.0
+
+# HTTP client for GeoNames, OSRM and Open-Meteo
+httpx==0.29.0
+
+# PostgreSQL driver
+psycopg[binary]==3.3.10
+
+# Reads .env and parses DATABASE_URL
+django-environ==0.14.0

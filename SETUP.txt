@@ -1,0 +1,112 @@
+WEATHER-AWARE TRUCK ROUTING - SETUP (WINDOWS POWERSHELL)
+========================================================
+
+Run every command from the project folder, the one that contains manage.py.
+
+
+1. PYTHON VERSION
+-----------------
+Python 3.10 to 3.14, 64-bit. Python 3.13 is recommended.
+
+    py --version
+
+If this prints an older version, install a current one from python.org.
+
+
+2. CREATE THE VIRTUAL ENVIRONMENT
+---------------------------------
+    py -m venv .venv
+
+
+3. ACTIVATE IT
+--------------
+    .\.venv\Scripts\Activate.ps1
+
+The prompt now starts with (.venv). Activate again in each new window.
+
+If PowerShell says running scripts is disabled, allow it for this window only,
+then activate again:
+
+    Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
+
+
+4. INSTALL DEPENDENCIES
+-----------------------
+    python -m pip install -r requirements.txt
+
+
+5. CONFIGURE .env
+-----------------
+The project comes with a .env file that has everything except your own values.
+If it is missing, create it:
+
+    Copy-Item .env.example .env
+
+Open it:
+
+    notepad .env
+
+Fill in:
+
+    DATABASE_URL        Your Neon connection string (Neon Console > Connect).
+                        Paste it without quotes. Keep ?sslmode=require.
+    GEONAMES_USERNAME   Your GeoNames account name. Can stay empty until you
+                        implement the GeoNames client.
+
+If you started from .env.example, also set DJANGO_SECRET_KEY. This prints one:
+
+    python -c "import secrets; print(secrets.token_urlsafe(50))"
+
+Every manage.py command stops with a clear message while DATABASE_URL is empty.
+A variable already set in the PowerShell window overrides the one in .env.
+
+
+6. RUN DJANGO CHECKS
+--------------------
+    python manage.py check
+
+Expected: System check identified no issues (0 silenced).
+This does not contact the database.
+
+
+7. TEST THE POSTGRESQL CONNECTION
+---------------------------------
+    python manage.py shell -c "from django.db import connection; connection.ensure_connection(); print('Connected to', connection.settings_dict['NAME'])"
+
+Expected: Connected to <your database name>
+(Django first prints "12 objects imported automatically". That is normal.)
+
+Then read every table through the generated models (read only):
+
+    python manage.py shell -c "from django.apps import apps; [print(m._meta.db_table, m.objects.count()) for m in apps.get_app_config('engine').get_models()]"
+
+The supplied SQL export contains these row counts:
+
+    loadriskrule 3, playing_with_neon 10, risklevel 5, unitofmeasurement 4,
+    weathercondition 3, weatherriskrule 15
+
+The other six tables had no rows in the export.
+
+
+8. COMPARE THE MODELS WITH THE LIVE DATABASE
+--------------------------------------------
+The models were generated from the supplied SQL, not from Neon. Do this once:
+follow section 4 of DATABASE_SCAFFOLDING.txt.
+
+
+9. START THE DEVELOPMENT SERVER
+-------------------------------
+    python manage.py runserver
+
+Open http://127.0.0.1:8000/api/. Until you add endpoints, Django shows its page
+"The install worked successfully!". Any other address gives a 404 page.
+Press Ctrl+C to stop.
+
+
+DO NOT RUN
+----------
+    python manage.py migrate     Creates a django_migrations table in Neon.
+    python manage.py test        Creates a separate test database on the Neon
+                                 server, and it will not contain your tables.
+
+No migration is needed at any point in this setup.

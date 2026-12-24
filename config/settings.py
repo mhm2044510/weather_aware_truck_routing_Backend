@@ -1,0 +1,128 @@
+"""
+Django settings for the Weather-Aware Truck Routing project.
+
+Environment-specific values are read from the .env file next to manage.py.
+See .env.example for the variable names.
+"""
+
+from pathlib import Path
+
+import environ
+from django.core.exceptions import ImproperlyConfigured
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+env = environ.Env()
+# Variables already set in the shell take priority over the .env file.
+environ.Env.read_env(BASE_DIR / ".env")
+
+
+# Core
+
+SECRET_KEY = env("DJANGO_SECRET_KEY")
+DEBUG = env.bool("DJANGO_DEBUG", default=False)
+
+# With DEBUG on, Django accepts localhost automatically.
+# Add host names here before running with DEBUG off.
+ALLOWED_HOSTS = []
+
+
+# Applications
+#
+# django.contrib.admin, auth, contenttypes and sessions are left out on purpose:
+# they need their own tables, and this project must not create tables in the
+# existing database.
+
+INSTALLED_APPS = [
+    "corsheaders",
+    "rest_framework",
+    "drf_spectacular",
+    "engine",
+    "Restful_api",
+]
+
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "corsheaders.middleware.CorsMiddleware",  # must come before CommonMiddleware
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+
+ROOT_URLCONF = "config.urls"
+# Needed only by the Swagger page.
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "APP_DIRS": True,
+    }
+]
+
+WSGI_APPLICATION = "config.wsgi.application"
+
+
+# Addresses of the React frontend that browsers may call the API from.
+# Optional in .env, comma-separated. The default is the Vite development server.
+CORS_ALLOWED_ORIGINS = env.list(
+    "CORS_ALLOWED_ORIGINS",
+    default=["http://localhost:5173", "http://127.0.0.1:5173"],
+)
+
+
+# Database (existing PostgreSQL database on Neon)
+
+if not env("DATABASE_URL", default=""):
+    raise ImproperlyConfigured(
+        "DATABASE_URL is empty. Put your Neon connection string in the .env file."
+    )
+
+DATABASES = {"default": env.db("DATABASE_URL")}
+
+# Neon's "-pooler" hosts use PgBouncer transaction pooling, which does not
+# support server-side cursors. This setting is also safe for direct hosts.
+DATABASES["default"]["DISABLE_SERVER_SIDE_CURSORS"] = True
+
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+
+# Django REST Framework
+#
+# DRF's default authentication and browsable API depend on django.contrib.auth,
+# which is not installed (see INSTALLED_APPS).
+
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [],
+    "UNAUTHENTICATED_USER": None,
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+    "EXCEPTION_HANDLER": "Restful_api.Endpoints.error_handler.handle_error",
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+}
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "Weather-Aware Truck Routing API",
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+    "SWAGGER_UI_DIST": "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.36.0",
+}
+
+
+# External providers
+
+GEONAMES_BASE_URL = env("GEONAMES_BASE_URL")
+GEONAMES_USERNAME = env("GEONAMES_USERNAME")
+OSRM_BASE_URL = env("OSRM_BASE_URL")
+OPEN_METEO_BASE_URL = env("OPEN_METEO_BASE_URL")
+
+# Optional in .env. Open-Meteo rejects URLs over about 8 KB (HTTP 414), which is
+# roughly 350 locations, so longer trips are split into several requests.
+EXTERNAL_API_TIMEOUT_SECONDS = env.float("EXTERNAL_API_TIMEOUT_SECONDS", default=30.0)
+OPEN_METEO_MAX_LOCATIONS_PER_REQUEST = env.int(
+    "OPEN_METEO_MAX_LOCATIONS_PER_REQUEST", default=300
+)
+
+
+# Internationalization
+
+LANGUAGE_CODE = "en-us"
+TIME_ZONE = "UTC"
+USE_I18N = True
+USE_TZ = True

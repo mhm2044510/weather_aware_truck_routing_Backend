@@ -1,0 +1,132 @@
+WEATHER-AWARE TRUCK ROUTING - DATABASE SCAFFOLDING
+==================================================
+
+STATUS OF THE CURRENT MODELS
+----------------------------
+engine/models/generated.py is unedited inspectdb output. It was generated from
+a temporary local PostgreSQL 18 database built from the supplied SQL files.
+
+NOT TESTED: the connection to the live Neon database, and the models against
+it. No connection string was supplied. Run section 4 once to confirm that Neon
+matches the SQL files.
+
+
+1. WHAT INSPECTDB DOES
+----------------------
+inspectdb reads the tables of an existing database and prints matching Django
+models. It only reads. It never changes the database.
+
+It carries over table names, column names, types, nullability, primary keys,
+foreign keys and unique constraints. Each model gets managed = False, which
+tells Django not to create, alter or delete that table.
+
+It does not carry over:
+
+  - CHECK constraints. PostgreSQL still enforces them, so a bad value raises
+    IntegrityError when saving. Example: route.geometry must be GeoJSON with
+    type LineString, and routenumber must be 1 to 3.
+
+  - Column defaults. Django sends NULL for a field you do not set, and the
+    database rejects it. Always set these yourself when creating rows:
+        trip.createdat, route.createdat, checkpoint.createdat
+        weatherforecast.fetchedat
+        checkpointrisk.evaluatedat, routerisksummary.evaluatedat
+        the five percentage fields in routerisksummary
+
+
+2. CONNECT TO THE EXISTING NEON DATABASE
+----------------------------------------
+Put the connection string in .env (SETUP.txt, section 5):
+
+    DATABASE_URL=postgresql://USER:PASSWORD@HOST/DATABASE?sslmode=require
+
+settings.py reads it from there. Neon offers a pooled host (its name contains
+"-pooler") and a direct host. Prefer the direct host for inspectdb.
+
+
+3. GENERATE THE MODELS
+----------------------
+Always write to a temporary file first:
+
+    python manage.py inspectdb | Out-File -Encoding utf8 generated_new.py
+
+Do not redirect straight into engine\models\generated.py. PowerShell empties
+that file before Django starts, and Django then fails because it needs the
+models in it to load.
+
+
+4. COMPARE WITH THE CURRENT MODELS
+----------------------------------
+    Compare-Object (Get-Content engine\models\generated.py) (Get-Content generated_new.py)
+
+No output means they are the same. In that case remove the temporary file:
+
+    Remove-Item generated_new.py
+
+Otherwise, lines marked => exist only in the live database version, and lines
+marked <= exist only in the current file. The live database is the source of
+truth. Review the differences, then continue with section 5.
+
+
+5. REGENERATE SAFELY AFTER A DATABASE CHANGE
+--------------------------------------------
+  a. Commit your work to Git, so you can go back.
+  b. Generate and compare (sections 3 and 4).
+  c. Replace the old file:
+
+         Move-Item -Force generated_new.py engine\models\generated.py
+
+  d. If tables were added, removed or renamed, update both lists in
+     engine\models\__init__.py.
+  e. Check that everything loads:
+
+         python manage.py check
+
+Never put your own code in generated.py. It is lost at the next regeneration.
+
+
+6. HOW THE MODELS PACKAGE IS ORGANIZED
+--------------------------------------
+    engine/models/generated.py    All 12 models, straight from inspectdb.
+    engine/models/__init__.py     Imports each model by name.
+
+Import models from the package, not from generated.py:
+
+    from engine.models import Trip, Route
+
+
+7. VERIFY THE RELATIONSHIPS
+---------------------------
+List every foreign key as Django sees it:
+
+    python manage.py shell -c "from django.apps import apps; [print(m._meta.db_table, f.column, '->', f.related_model._meta.db_table) for m in apps.get_app_config('engine').get_models() for f in m._meta.fields if f.is_relation]"
+
+Expected: 23 lines, one for each FOREIGN KEY in the SQL file.
+
+Naming: foreign key fields keep their database column names. route.tripid is
+therefore the related Trip object, and route.tripid_id is the raw number.
+
+Deletes: relations use DO_NOTHING. Django does not cascade, and PostgreSQL
+refuses to delete a row that others still reference.
+
+
+8. AVOID MODIFYING THE EXISTING SCHEMA
+--------------------------------------
+  - Do not run migrate. Even with nothing to apply, it creates a
+    django_migrations table.
+  - Do not run makemigrations. Unmanaged models do not need migrations.
+  - Keep managed = False on every model.
+  - Do not add django.contrib.admin, auth, contenttypes or sessions to
+    INSTALLED_APPS. They need their own tables.
+  - Do not run the supplied DataBase.txt against Neon. It is an export for
+    reference.
+  - Creating, updating or deleting objects through the models still changes
+    data. managed = False protects the structure, not the rows.
+
+
+9. NOTES ON THE SUPPLIED SQL
+----------------------------
+  - playing_with_neon is Neon's sample table. It has a model because it exists
+    in the database. Nothing else refers to it.
+  - The only indexes are those behind primary keys and unique constraints.
+    Most foreign key columns have no index of their own.
