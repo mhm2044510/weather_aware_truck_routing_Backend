@@ -20,3 +20,5 @@ psycopg[binary]==3.3.10
 
 # Reads .env and parses DATABASE_URL
 django-environ==0.14.0
+# Production WSGI server
+gunicorn
