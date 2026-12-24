@@ -8,11 +8,11 @@ class ExternalServiceError(Exception):
     """A provider could not be reached or returned an unusable response."""
 
 
-def get_json(provider, url, params):
+def get_json(provider, url, params,headers=None):
     """Send a GET request and return the decoded JSON body."""
     try:
         response = httpx.get(
-            url, params=params, timeout=settings.EXTERNAL_API_TIMEOUT_SECONDS
+            url, params=params,headers=headers,timeout=settings.EXTERNAL_API_TIMEOUT_SECONDS
         )
     except httpx.TimeoutException as error:
         raise ExternalServiceError(f"{provider} did not respond in time.") from error

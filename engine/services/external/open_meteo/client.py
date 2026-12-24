@@ -35,13 +35,12 @@ MAX_FORECAST_DAYS = 16
 
 class OpenMeteoClient:
     def __init__(self):
-        self.base_url = settings.OPEN_METEO_BASE_URL.rstrip("/")
+        self.proxy_url = settings.OPEN_METEO_PROXY_URL.rstrip("/")
+        self.proxy_secret = settings.OPEN_METEO_PROXY_SECRET
 
     def request_forecasts(self, coordinates, forecast_days):
-        """Request hourly forecasts for a list of (latitude, longitude) pairs.
+        """Request hourly forecasts through the Cloudflare proxy."""
 
-        Returns one entry per pair, in the same order.
-        """
         params = {
             "latitude": ",".join(f"{latitude:.4f}" for latitude, _ in coordinates),
             "longitude": ",".join(f"{longitude:.4f}" for _, longitude in coordinates),
@@ -53,6 +52,16 @@ class OpenMeteoClient:
             "timezone": "GMT",
             "forecast_days": forecast_days,
         }
-        data = get_json(PROVIDER, f"{self.base_url}/v1/forecast", params)
-        # A single location comes back as an object instead of a list.
+
+        headers = {
+            "Authorization": f"Bearer {self.proxy_secret}",
+        }
+
+        data = get_json(
+            PROVIDER,
+            f"{self.proxy_url}/forecast",
+            params,
+            headers=headers,
+        )
+
         return data if isinstance(data, list) else [data]
