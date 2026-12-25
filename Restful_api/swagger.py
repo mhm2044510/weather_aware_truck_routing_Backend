@@ -88,3 +88,12 @@ checkpoints_docs = extend_schema(
     summary="Get the checkpoints of a trip, grouped by route",
     responses={200: _result("Checkpoints with weather and risk."), 404: NOT_FOUND},
 )
+weather_docs = extend_schema(
+    tags=["Trips"],
+    summary="Get the hourly weather of a trip",
+    description=(
+        "The forecasts from hour 0 to 48 after the departure at every checkpoint, as "
+        "one list per value. null means that the forecast is missing."
+    ),
+    responses={200: _result("Hourly weather by checkpoint."), 404: NOT_FOUND},
+)

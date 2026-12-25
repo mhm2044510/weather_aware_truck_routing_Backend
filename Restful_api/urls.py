@@ -6,6 +6,7 @@ from .Endpoints.checkpoints import TripCheckpointsEndpoint
 from .Endpoints.locations import CitiesEndpoint, StatesEndpoint
 from .Endpoints.routes import TripRoutesEndpoint
 from .Endpoints.trips import PlanTripEndpoint, TripDetailsEndpoint, TripListEndpoint
+from .Endpoints.weather import TripWeatherEndpoint
 
 urlpatterns = [
     path("locations/states/", StatesEndpoint.as_view()),
@@ -15,4 +16,5 @@ urlpatterns = [
     path("trips/<int:trip_id>/", TripDetailsEndpoint.as_view()),
     path("trips/<int:trip_id>/routes/", TripRoutesEndpoint.as_view()),
     path("trips/<int:trip_id>/checkpoints/", TripCheckpointsEndpoint.as_view()),
+    path("trips/<int:trip_id>/weather/", TripWeatherEndpoint.as_view()),
 ]

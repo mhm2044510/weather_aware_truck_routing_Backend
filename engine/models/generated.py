@@ -129,6 +129,7 @@ class Trip(models.Model):
     maxdailydrivinghours = models.DecimalField(max_digits=5, decimal_places=2)
     createdat = models.DateTimeField()
     recommendedrouteid = models.ForeignKey(Route, models.DO_NOTHING, db_column='recommendedrouteid', blank=True, null=True)
+    routenote = models.CharField(max_length=50, blank=True, null=True)
 
     class Meta:
         managed = False

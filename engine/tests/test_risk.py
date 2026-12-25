@@ -120,3 +120,9 @@ class CheckpointAnalyzerTests(SimpleTestCase):
 
     def test_missing_weather_leaves_the_final_risk_unknown(self):
         self.assertIsNone(self.final("LOW", None, "LOW"))
+        self.assertIsNone(self.final("SEVERE", None, "LOW"))
+        self.assertIsNone(self.final(None, None, None))
+
+    def test_no_travel_is_certain_even_when_other_values_are_missing(self):
+        self.assertEqual(self.final("NO_TRAVEL", None, None), "NO_TRAVEL")
+        self.assertEqual(self.final("HIGH", None, "LOW", "NO_TRAVEL"), "NO_TRAVEL")

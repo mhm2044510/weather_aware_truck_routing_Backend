@@ -1,5 +1,8 @@
 """Helpers shared by the risk services. The rules come from the database."""
 
+# risklevel.code of the level that forbids travel.
+NO_TRAVEL = "NO_TRAVEL"
+
 
 class RiskRuleError(Exception):
     """The configured risk rules are incomplete or use an unexpected unit."""

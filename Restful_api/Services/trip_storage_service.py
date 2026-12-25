@@ -14,9 +14,12 @@ from engine.models import (
 )
 
 from .errors import MissingLookupError
+from .route_note import write_route_note
 
 MILE, MPH, POUND, INCH_PER_HOUR = "MILE", "MPH", "LB", "IN/HR"
 OPEN_METEO = "OPEN_METEO"
+# A trip with three long routes has tens of thousands of hourly forecasts.
+BATCH_SIZE = 1000
 
 
 class TripStorageService:
@@ -65,6 +68,7 @@ class TripStorageService:
             breakduration=request.rules.breakduration,
             maxdailydrivinghours=request.rules.maxdailydrivinghours,
             createdat=now,
+            routenote=write_route_note(plan.route_rejections),
         )
 
     @staticmethod
@@ -100,20 +104,33 @@ class TripStorageService:
         checkpoints = Checkpoint.objects.bulk_create(
             self._to_checkpoint(route, result.checkpoint, now) for result in results
         )
-        saved = [
-            (result, checkpoint)
-            for result, checkpoint in zip(results, checkpoints, strict=True)
-            if result.forecast is not None
-        ]
+        saved = list(zip(results, checkpoints, strict=True))
         forecasts = Weatherforecast.objects.bulk_create(
-            self._to_forecast(checkpoint, result.forecast, units, now)
-            for result, checkpoint in saved
+            (
+                self._to_forecast(checkpoint, forecast, units, now)
+                for result, checkpoint in saved
+                for forecast in self._forecasts_to_save(result)
+            ),
+            batch_size=BATCH_SIZE,
         )
+        by_hour = {(item.checkpointid_id, item.forecasttime): item for item in forecasts}
         Checkpointrisk.objects.bulk_create(
-            self._to_risk(checkpoint, forecast, result, now)
-            for (result, checkpoint), forecast in zip(saved, forecasts, strict=True)
+            self._to_risk(
+                checkpoint,
+                by_hour[checkpoint.checkpointid, result.forecast.forecast_time],
+                result,
+                now,
+            )
+            for result, checkpoint in saved
             if result.final is not None  # the table requires a final risk
         )
+
+    @staticmethod
+    def _forecasts_to_save(result):
+        """The timeline and the hour of arrival, which can be later. The table allows
+        one forecast per checkpoint and hour."""
+        forecasts = [*result.hourly, *([result.forecast] if result.forecast else [])]
+        return {item.forecast_time: item for item in forecasts}.values()
 
     @staticmethod
     def _to_checkpoint(route, point, now):

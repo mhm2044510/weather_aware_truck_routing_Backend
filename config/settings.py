@@ -5,10 +5,12 @@ Environment-specific values are read from the .env file next to manage.py.
 See .env.example for the variable names.
 """
 
+from decimal import Decimal
 from pathlib import Path
 
 import environ
 from django.core.exceptions import ImproperlyConfigured
+from django.utils.dateparse import parse_datetime
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -126,6 +128,42 @@ EXTERNAL_API_TIMEOUT_SECONDS = env.float("EXTERNAL_API_TIMEOUT_SECONDS", default
 OPEN_METEO_MAX_LOCATIONS_PER_REQUEST = env.int(
     "OPEN_METEO_MAX_LOCATIONS_PER_REQUEST", default=300
 )
+
+
+# Route ranking
+
+# Optional in .env. Largest share of a route's miles that may have no complete
+# forecast. A route above it cannot be recommended.
+MAX_MISSING_FORECAST_PERCENT = Decimal(env("MAX_MISSING_FORECAST_PERCENT", default="5"))
+
+
+# All optional in .env. OSRM's own alternatives and the routes through waypoints must
+# keep these limits. Both percentages and the tolerance are the agreed values.
+ROUTE_MAX_EXTRA_TIME_PERCENT = Decimal(env("ROUTE_MAX_EXTRA_TIME_PERCENT", default="25"))
+ROUTE_MAX_SIMILARITY_PERCENT = Decimal(env("ROUTE_MAX_SIMILARITY_PERCENT", default="70"))
+ROUTE_SIMILARITY_TOLERANCE_MILES = env.float("ROUTE_SIMILARITY_TOLERANCE_MILES", default=5)
+# Miles that a route may drive twice on the same road.
+ROUTE_MAX_BACKTRACK_MILES = env.float("ROUTE_MAX_BACKTRACK_MILES", default=3)
+# Extra OSRM requests per trip. 0 turns the search off.
+ROUTE_MAX_WAYPOINT_REQUESTS = env.int("ROUTE_MAX_WAYPOINT_REQUESTS", default=6)
+# The public OSRM server allows one request per second.
+OSRM_SECONDS_BETWEEN_REQUESTS = env.float("OSRM_SECONDS_BETWEEN_REQUESTS", default=1)
+
+
+def _optional_moment(name):
+    """Read a date and time with its time zone, or None when it is not set."""
+    text = env(name, default="")
+    if not text:
+        return None
+    moment = parse_datetime(text)
+    if moment is None or moment.tzinfo is None:
+        raise ImproperlyConfigured(f"{name} must look like 2026-12-31T18:00:00Z.")
+    return moment
+
+
+# When the current ranking rules went live. Trips saved before it are shown as
+# planned under the previous rules. While it is empty, that is every trip.
+RANKING_RULES_SINCE = _optional_moment("RANKING_RULES_SINCE")
 
 
 # Internationalization

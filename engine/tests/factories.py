@@ -27,6 +27,8 @@ LEVELS = {
         ("NO_TRAVEL", 5, None),
     )
 }
+# Given to the code under test, which otherwise reads it from the database.
+SEVERE_SCORE = LEVELS["SEVERE"].score
 _BY_ID = list(LEVELS.values())
 MPH, IN_HR, LB = (
     Unitofmeasurement(code=code, name=code, symbol=code) for code in ("MPH", "IN/HR", "LB")

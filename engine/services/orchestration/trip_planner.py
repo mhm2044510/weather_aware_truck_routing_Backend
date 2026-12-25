@@ -54,6 +54,9 @@ class TripPlan:
     destination: Location
     recommended: RouteEvaluation | None  # None when no route can be recommended
     evaluations: list[RouteEvaluation]
+    # Reason -> number of rejected routes. Explains a trip with fewer routes than the
+    # maximum, and is empty otherwise.
+    route_rejections: dict[str, int]
 
 
 class TripPlanner:
@@ -82,9 +85,10 @@ class TripPlanner:
     def plan(self, request):
         """Run the complete trip planning workflow."""
         origin, destination = self._resolve_locations(request)
-        routes = self.route_service.get_routes(origin, destination)
+        options = self.route_service.find_routes(origin, destination)
+        routes = options.routes
         schedules = [self._schedule(route, request) for route in routes]
-        forecasts = self._get_forecasts(schedules)
+        forecasts = self._get_forecasts(schedules, request.departuredatetime)
         evaluations = [
             self._evaluate_route(route, schedule, route_forecasts, request)
             for route, schedule, route_forecasts in zip(routes, schedules, forecasts)
@@ -95,6 +99,7 @@ class TripPlanner:
             destination=destination,
             recommended=result.recommended,
             evaluations=result.evaluations,
+            route_rejections=options.rejections,
         )
 
     def _resolve_locations(self, request):
@@ -112,25 +117,28 @@ class TripPlanner:
             checkpoints, request.departuredatetime, request.drivingspeed, request.rules
         )
 
-    def _get_forecasts(self, schedules):
+    def _get_forecasts(self, schedules, departuredatetime):
         """Request the weather of all routes together, then split it by route."""
         checkpoints = [item for schedule in schedules for item in schedule.checkpoints]
-        forecasts = iter(self.weather_service.get_forecasts(checkpoints))
+        forecasts = iter(
+            self.weather_service.get_trip_forecasts(checkpoints, departuredatetime)
+        )
         return [[next(forecasts) for _ in item.checkpoints] for item in schedules]
 
     def _evaluate_route(self, route, schedule, forecasts, request):
         results = [
-            self._analyze_checkpoint(checkpoint, forecast, request.loadweight)
-            for checkpoint, forecast in zip(schedule.checkpoints, forecasts)
+            self._analyze_checkpoint(checkpoint, item, request.loadweight)
+            for checkpoint, item in zip(schedule.checkpoints, forecasts)
         ]
         return self.route_recommender.evaluate(
             route, results, schedule.stops, request.departuredatetime
         )
 
-    def _analyze_checkpoint(self, checkpoint, forecast, loadweight):
+    def _analyze_checkpoint(self, checkpoint, forecasts, loadweight):
+        forecast = forecasts.arrival
         weather_risk = self.weather_classifier.classify(forecast)
         wind_speed = forecast.wind_speed_mph if forecast else None
         load_risk = self.load_evaluator.evaluate(loadweight, wind_speed)
         return self.checkpoint_analyzer.analyze(
-            checkpoint, forecast, weather_risk, load_risk
+            checkpoint, forecast, weather_risk, load_risk, forecasts.hourly
         )

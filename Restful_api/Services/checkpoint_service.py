@@ -1,6 +1,8 @@
-from django.db.models import Prefetch
+from datetime import timedelta
 
-from engine.models import Checkpoint, Checkpointrisk, Route, Trip
+from django.db.models import F, Prefetch
+
+from engine.models import Checkpoint, Checkpointrisk, Route, Trip, Weatherforecast
 
 from ..Data.Responses.checkpoints_response import (
     CheckpointItem,
@@ -22,23 +24,33 @@ class TripCheckpointsService:
             routes=[self._to_route(route) for route in self._load_routes(trip_id)],
         )
 
-    @staticmethod
-    def _load_routes(trip_id):
+    def _load_routes(self, trip_id):
         risks = Checkpointrisk.objects.select_related(
             "windrisklevelid",
             "rainrisklevelid",
             "snowrisklevelid",
             "loadrisklevelid",
             "finalrisklevelid",
+            "weatherforecastid",
         )
         checkpoints = Checkpoint.objects.order_by("sequencenumber").prefetch_related(
-            "weatherforecast_set", Prefetch("checkpointrisk", queryset=risks)
+            Prefetch("weatherforecast_set", queryset=self._arrival_forecasts()),
+            Prefetch("checkpointrisk", queryset=risks),
         )
         return (
             Route.objects.filter(tripid=trip_id)
             .defer("geometry")
             .order_by("routenumber")
             .prefetch_related(Prefetch("checkpoint_set", queryset=checkpoints))
+        )
+
+    @staticmethod
+    def _arrival_forecasts():
+        """Only the first forecast from the arrival on, as in the Engine's
+        forecast_hour. The other hours belong to TripWeatherService."""
+        arrival = F("checkpointid__estimatedarrival")
+        return Weatherforecast.objects.filter(
+            forecasttime__gte=arrival, forecasttime__lt=arrival + timedelta(hours=1)
         )
 
     def _to_route(self, route):
@@ -66,10 +78,9 @@ class TripCheckpointsService:
     def _find_forecast(checkpoint, risk):
         """Return the forecast used for the risk. An incomplete forecast has no
         risk, and is returned so the user can see which values exist."""
-        forecasts = checkpoint.weatherforecast_set.all()
         if risk:
-            used_id = risk.weatherforecastid_id
-            return next(item for item in forecasts if item.weatherforecastid == used_id)
+            return risk.weatherforecastid
+        forecasts = checkpoint.weatherforecast_set.all()
         return forecasts[0] if forecasts else None
 
     @staticmethod
